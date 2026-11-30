@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-office",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "OFFICE", "class_name": "Office" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Office"] }],
+  "vars": {
+    // Which Claude model the manager and employees use.
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    // How many employees may call Claude at the same time.
+    "MAX_PARALLEL": "3"
+  }
+  // Secrets (set with `npx wrangler secret put NAME`, never committed):
+  //   ANTHROPIC_API_KEY  - without it the office runs in demo mode
+  //   OFFICE_PASSCODE    - passcode for the web page and API
+  //   AGENT_TOKEN        - optional, for outside agents pushing status
+}

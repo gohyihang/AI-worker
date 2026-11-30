@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>AI 员工总部</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="scene" aria-label="6 层 AI 员工大楼的 3D 场景"></canvas>
+    <div class="tags" id="tags"></div>
+    <div class="topbar">
+      <div class="brand glass">AI 员工<em>总部大楼</em><small id="mode">连接中</small><span class="live" id="live"><i></i><span>离线</span></span></div>
+      <div class="stats">
+        <div class="stat glass">工作中 <b id="st-work">0</b></div>
+        <div class="stat glass">排队 <b id="st-queue">0</b></div>
+        <div class="stat glass alert">待你决定 <b id="st-ask">0</b></div>
+        <div class="stat glass">已完成 <b id="st-done">0</b></div>
+      </div>
+    </div>
+    <div class="floors glass" id="floors" role="group" aria-label="切换楼层"></div>
+    <div class="hint glass">拖动旋转 · 滚轮缩放 · 点击楼层或员工</div>
+  </div>
+
+  <aside class="panel">
+    <section class="sec" id="asks-sec" hidden>
+      <h2>待你决定</h2>
+      <div class="list" id="asks"></div>
+    </section>
+
+    <section class="sec" id="detail-sec" hidden>
+      <div class="lh"><h2>任务详情</h2><button class="ghost" id="detail-close" type="button">关闭</button></div>
+      <div class="detail" id="detail"></div>
+    </section>
+
+    <section class="sec">
+      <h2 id="who-h">选中</h2>
+      <div id="who" class="who"></div>
+    </section>
+
+    <section class="sec">
+      <h2>分配任务</h2>
+      <form id="form">
+        <label for="f-title">任务内容
+          <input id="f-title" type="text" maxlength="120" placeholder="例如：写一份新品发布的推广文案" required>
+        </label>
+        <label for="f-detail">补充说明（可选）
+          <textarea id="f-detail" maxlength="2000" placeholder="背景、要求、字数、语气……写得越清楚，员工越少来问你"></textarea>
+        </label>
+        <div class="row">
+          <label for="f-type">任务类型
+            <select id="f-type"></select>
+          </label>
+          <label for="f-who">交给
+            <select id="f-who"></select>
+          </label>
+        </div>
+        <label>工作量
+          <div class="seg" id="f-size" role="group" aria-label="工作量">
+            <button type="button" data-v="s" aria-pressed="false">小</button>
+            <button type="button" data-v="m" aria-pressed="true">中</button>
+            <button type="button" data-v="l" aria-pressed="false">大</button>
+          </div>
+        </label>
+        <button class="go" type="submit">分配任务</button>
+        <div class="toast" id="toast" role="status"></div>
+      </form>
+    </section>
+
+    <section class="sec">
+      <div class="lh"><h2>任务动态</h2><button class="ghost" id="clear" type="button">清除已完成</button></div>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section class="sec">
+      <h2>办公室日志</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <p class="note" id="note"></p>
+  </aside>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <form id="gate-form">
+    <h1>进入 AI 员工总部</h1>
+    <label for="gate-key">口令
+      <input id="gate-key" type="password" autocomplete="current-password" required>
+    </label>
+    <div class="err" id="gate-err"></div>
+    <button class="go" type="submit" style="width:100%">进入</button>
+  </form>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `npm run dev` (never commit .dev.vars)
+# Leave ANTHROPIC_API_KEY out to run in demo mode.
+ANTHROPIC_API_KEY=
+OFFICE_PASSCODE=

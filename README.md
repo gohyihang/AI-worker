@@ -119,3 +119,7 @@ curl -X POST https://<你的地址>/api/agents/a/status \
 ## 费用提醒
 
 每个任务至少两次 Claude 调用（派单一次、干活一次，拍板后再加一次）。Opus 5.5 的价格是输入 $4 / 输出 $20 每百万 token，按交付物长度估算，一个中等任务大约 0.05–0.3 美元（粗略估计，以控制台账单为准）。想省钱可以把 `CLAUDE_MODEL` 改成 `claude-sonnet-5-5`，或者调小 `MAX_PARALLEL`。
+
+## 素材来源
+
+- 阿码的机器人模型 `public/models/xbot.glb`（含待机、走路、跑步动画）来自 three.js 官方示例 [webgl_animation_skinning_blending](https://threejs.org/examples/#webgl_animation_skinning_blending)，模型原出自 [mixamo.com](https://www.mixamo.com/)。

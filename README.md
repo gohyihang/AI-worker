@@ -83,6 +83,8 @@ npm run deploy
 
 **以后更新代码**：在 `AI-worker` 文件夹里执行 `git pull`，再执行 `npm install` 和 `npm run deploy` 就行，密钥不用重新设。
 
+**不用电脑自动部署**：仓库里有 GitHub 自动部署（`.github/workflows/deploy.yml`）。只要在 GitHub 仓库的 Settings → Secrets and variables → Actions 里加好两个密钥 `CLOUDFLARE_API_TOKEN`（Cloudflare 用 “Edit Cloudflare Workers” 模板生成的 API Token）和 `CLOUDFLARE_ACCOUNT_ID`，以后每次合并到 main 都会自动上线；也可以在 GitHub 的 Actions 页面点 “Run workflow” 手动部署。
+
 **小提示**
 
 - 不设 API Key 也能上线，员工会用**演示模式**假装干活（不花钱），适合先看看效果。

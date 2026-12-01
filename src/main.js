@@ -3,6 +3,7 @@
 import * as THREE_NS from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TYPES, SIZES, FLOORS, BOSS, STAFF } from '../shared/roster.ts';
 
 const THREE = { ...THREE_NS, OrbitControls, RoomEnvironment };
@@ -97,7 +98,7 @@ function activity(id) {
 }
 const ACT = {
   working: ['工作中', 'working'], queued: ['排队中', 'queued'], stuck: ['卡住了', 'stuck'],
-  asking: ['在总管办公室等你决定', 'decide'], reporting: ['去总管办公室汇报', 'done'], idle: ['茶水间休息', 'idle'],
+  asking: ['在总管办公室等你决定', 'decide'], reporting: ['去总管办公室汇报', 'done'], idle: ['有空 · 闲逛中', 'idle'],
 };
 const STATUS = { working: '工作中', queued: '排队中', done: '已完成', dispatching: '总管分派中', needs_decision: '待你决定', stuck: '卡住了' };
 
@@ -148,11 +149,29 @@ $('form').addEventListener('submit', async (e) => {
 });
 $('clear').addEventListener('click', () => api('/api/tasks/done', { method: 'DELETE' }).catch((e) => toast(e.message)));
 
+// ---------- one window, three tabs ----------
+const TABS = ['assign', 'tasks', 'log'];
+let tab = 'assign';
+function showTab(name) {
+  tab = name;
+  TABS.forEach((n) => {
+    $('tab-' + n).setAttribute('aria-selected', String(n === name));
+    $('pane-' + n).hidden = n !== name;
+  });
+}
+TABS.forEach((n) => $('tab-' + n).addEventListener('click', () => showTab(n)));
+$('st-ask-btn').addEventListener('click', () => { showTab('tasks'); closeDetail(); });
+$('asks-hint').addEventListener('click', () => { showTab('tasks'); closeDetail(); });
+
 function setHTML(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; return true; } return false; }
 
 function renderAsks() {
   const list = asks();
-  $('asks-sec').hidden = list.length === 0;
+  $('asks-sec').hidden = list.length === 0 || !!openId;
+  $('tasks-badge').hidden = list.length === 0;
+  $('tasks-badge').textContent = list.length;
+  $('asks-hint').hidden = list.length === 0;
+  setHTML($('asks-hint'), '有 <b>' + list.length + '</b> 件事等你拍板，点这里去处理 →');
   const changed = setHTML($('asks'), list.map((t) => {
     const s = staff(t.assignee);
     return '<div class="ask" data-id="' + t.id + '"><div class="who-l">' + esc(s.name) + ' · ' + esc(t.title) + '</div>' +
@@ -169,11 +188,17 @@ function renderAsks() {
 }
 
 let openId = null, openData = null, detailBusy = false;
-function openTask(id) { openId = id; openData = null; $('detail-sec').hidden = false; refreshDetail(); $('detail-sec').scrollIntoView({ block: 'nearest' }); }
-$('detail-close').addEventListener('click', () => { openId = null; $('detail-sec').hidden = true; });
+function setDetailOpen(on) {
+  $('detail-sec').hidden = !on;
+  $('list-sec').hidden = on;
+  $('asks-sec').hidden = on || asks().length === 0;
+}
+function openTask(id) { openId = id; openData = null; showTab('tasks'); setDetailOpen(true); refreshDetail(); $('detail-sec').scrollIntoView({ block: 'nearest' }); }
+function closeDetail() { openId = null; setDetailOpen(false); }
+$('detail-close').addEventListener('click', closeDetail);
 async function refreshDetail() {
   const t = snap.tasks.find((x) => x.id === openId);
-  if (!t) { $('detail-sec').hidden = true; openId = null; return; }
+  if (!t) { closeDetail(); return; }
   const needFetch = !openData || openData.task.id !== t.id || openData.task.status !== t.status;
   if (needFetch && !detailBusy) {
     detailBusy = true;
@@ -212,7 +237,7 @@ function renderWho() {
       '<span class="pill p-boss">' + (p.length ? '分派中 ' + p.length : '巡视中') + '</span></div>' +
       '<div class="report">已完成 <b>' + done + '</b> 项任务。' + (asks().length ? '有 <b>' + asks().length + '</b> 件事等你拍板。' : '') +
       '目前' + (bw > 0 ? FLOORS[busiest].name + '最忙（' + bw + ' 项在手）' : '各部门都比较空') + '。' +
-      (idle.length ? '在茶水间的：' + idle.map(esc).join('、') + '。' : '所有员工都在忙。') + '</div>' +
+      (idle.length ? '有空的：' + idle.map(esc).join('、') + '。' : '所有员工都在忙。') + '</div>' +
       '<div class="depts">' + [4, 3, 2, 1, 0].map((f) => {
         const c = floorCounts(f);
         return '<div class="dept" data-f="' + f + '"><span class="fl">' + (f + 1) + 'F</span><div style="min-width:0"><div>' + FLOORS[f].name + '</div>' +
@@ -235,7 +260,7 @@ function renderWho() {
     '<div class="skills">' + s.skills.map((k) => '<span class="chip">擅长' + esc(k) + '</span>').join('') + '</div>' +
     (cur ? '<div><div style="font-size:13px">' + esc(cur.title) + '</div><div class="m" style="font-size:11px;color:var(--muted)">' + esc(cur.note) + '</div><div class="bar"><i style="width:' + (cur.progress * 100).toFixed(1) + '%;background:' + s.color + '"></i></div></div>'
       : other ? '<div style="font-size:13px">' + esc(other.title) + '：' + esc(other.status === 'stuck' ? other.note : other.question) + '</div>'
-      : '<div class="empty">现在没有任务，在茶水间休息。可以在下面给 TA 分配一个，或者交给总管来安排。</div>') +
+      : '<div class="empty">现在没有任务，在办公室里闲逛。可以在下面给 TA 分配一个，或者交给总管来安排。</div>') +
     (q.length ? '<div class="queue"><span>接下来（' + q.length + '）</span>' + q.map((t) => '<span>· ' + esc(t.title) + '</span>').join('') + '</div>' : ''));
 }
 
@@ -248,7 +273,7 @@ function renderList() {
     return '<div class="item" data-id="' + t.id + '"><span class="dot" style="background:' + s.color + '"></span>' +
       '<div style="min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' + esc(who) + ' · ' + esc(t.type) + ' · ' + SIZES[t.size].label + '</div></div>' +
       '<span class="pill p-' + t.status + '">' + (t.status === 'working' ? Math.floor(t.progress * 100) + '%' : STATUS[t.status]) + '</span></div>';
-  }).join('') : '<div class="empty">还没有任务。在上面写一个，交给领航试试。</div>');
+  }).join('') : '<div class="empty">还没有任务。到「派任务」写一个，交给领航试试。</div>');
   if (changed) $('list').querySelectorAll('.item').forEach((el) => el.addEventListener('click', () => openTask(el.dataset.id)));
   $('st-work').textContent = snap.tasks.filter((t) => t.status === 'working').length;
   $('st-queue').textContent = snap.tasks.filter((t) => t.status === 'queued' || t.status === 'dispatching').length;
@@ -272,6 +297,8 @@ $('floors').addEventListener('click', (e) => { const b = e.target.closest('butto
 function renderAll() { renderAsks(); renderWho(); renderList(); renderLog(); renderNav(); if (sceneReady) renderTags(); }
 function select(id, go) {
   selected = id;
+  fWho.value = id; // picking someone in the building pre-fills "交给"
+  if (go) showTab('assign');
   if (go) { const f = id === 'boss' ? 5 : (people[id] ? people[id].floorNow : staff(id).floor); if (curFloor !== f) goFloor(f); }
   renderWho(); renderTags();
 }
@@ -551,6 +578,43 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
     const faceAPI = { mat: faceM, open: texOpen, blink: texBlink, happy: texHappy, next: 2 + Math.random() * 3, t: 0 };
     return { body, head, arms, face: faceAPI, holo };
   }
+  // ---------- 阿码 is a rigged robot (Xbot from the three.js examples, by mixamo.com) ----------
+  // He blends idle / walk / run, plus additive poses: nodding when he reports, slumping when stuck.
+  const XBOT_ID = 'a';
+  function makeXbot() {
+    const body = new THREE.Group();
+    // stand-ins so the shared animation code (head / arms / face) has something to move
+    const head = new THREE.Group(), arms = [new THREE.Group(), new THREE.Group()];
+    const face = { mat: new THREE.MeshBasicMaterial(), open: null, blink: null, happy: null, next: Infinity, t: 0 };
+    const bot = { mixer: null, base: {}, add: {} };
+    new GLTFLoader().load('/models/xbot.glb', (gltf) => {
+      const m = gltf.scene;
+      m.scale.setScalar(0.95); m.position.y = -0.68; // body sits at seat height; put his feet on the floor
+      m.rotation.y = Math.PI; // the model faces +z; our characters face -z
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      body.add(m);
+      bot.mixer = new THREE.AnimationMixer(m);
+      const clip = (n) => gltf.animations.find((a) => a.name === n);
+      ['idle', 'walk', 'run'].forEach((n) => { const a = bot.mixer.clipAction(clip(n)); a.setEffectiveWeight(n === 'idle' ? 1 : 0); a.play(); bot.base[n] = a; });
+      [['sad_pose', true], ['agree', false]].forEach(([n, pose]) => {
+        let c = clip(n);
+        if (pose) c = THREE.AnimationUtils.subclip(c, n, 2, 3, 30);
+        THREE.AnimationUtils.makeClipAdditive(c);
+        const a = bot.mixer.clipAction(c); a.setEffectiveWeight(0); a.play(); bot.add[n] = a;
+      });
+    }, undefined, () => { /* model missing: he just stays invisible-free (empty group) */ });
+    return { body, head, arms, face, holo: null, bot };
+  }
+  function stepXbot(bot, dt, state) {
+    if (!bot.mixer) return;
+    const want = { idle: state.walking ? 0 : 1, walk: state.walking && state.stroll ? 1 : 0, run: state.walking && !state.stroll ? 1 : 0 };
+    const k = Math.min(1, dt * 6);
+    for (const n in bot.base) { const a = bot.base[n]; a.setEffectiveWeight(a.getEffectiveWeight() + (want[n] - a.getEffectiveWeight()) * k); }
+    const addWant = { sad_pose: state.stuck ? 1 : 0, agree: state.happy ? 1 : 0 };
+    for (const n in bot.add) { const a = bot.add[n]; a.setEffectiveWeight(a.getEffectiveWeight() + (addWant[n] - a.getEffectiveWeight()) * k); }
+    bot.mixer.update(dt);
+  }
+
   function updateFace(f, dt, happy) {
     f.next -= dt;
     let tex = f.open;
@@ -689,11 +753,14 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
     }
     deskProps(g, s.color);
     // chair
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.14, 20), leather); seat.position.set(0, 0.6, 0.3); seat.castShadow = true; g.add(seat);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), gold); post.position.set(0, 0.3, 0.3); g.add(post);
+    const isBot = s.id === XBOT_ID;
+    if (!isBot) { // the robot works standing up, so his desk has no chair
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.14, 20), leather); seat.position.set(0, 0.6, 0.3); seat.castShadow = true; g.add(seat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), gold); post.position.set(0, 0.3, 0.3); g.add(post);
+    }
     const look = Object.assign({ eye: s.color }, LOOKS[s.id]);
-    const r = makeChar(look);
-    r.body.scale.setScalar(1.15); r.body.position.set(x, 0.68, z + 0.3); room.add(r.body);
+    const r = isBot ? makeXbot() : makeChar(look);
+    r.body.scale.setScalar(isBot ? 1 : 1.15); r.body.position.set(x, 0.68, isBot ? z + 0.45 : z + 0.3); room.add(r.body);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: '#d9b56c', transparent: true, opacity: 0.95, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.03, z + 0.3); ring.visible = false; room.add(ring);
     const hit = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.8, 2.2), new THREE.MeshBasicMaterial({ visible: false }));
@@ -704,8 +771,8 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
     const mark = statusMark(); mark.position.set(0, 1.55, 0); r.body.add(mark);
     const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
     bodyHit.position.y = 0.4; bodyHit.userData.id = s.id; r.body.add(bodyHit); clickable.push(bodyHit);
-    people[s.id] = { body: r.body, head: r.head, arms: r.arms, face: r.face, screenM, lines, ring, tag, mark, phase: Math.random() * 6, floor: s.floor, floorNow: s.floor,
-      seat: { floor: s.floor, x, z: z + 0.3, rot: 0 }, at: { floor: s.floor, x, z: z + 0.3 }, path: [], goal: '', hideT: 0, moving: false };
+    people[s.id] = { body: r.body, head: r.head, arms: r.arms, face: r.face, bot: r.bot, screenM, lines, ring, tag, mark, phase: Math.random() * 6, floor: s.floor, floorNow: s.floor,
+      seat: { floor: s.floor, x, z: isBot ? z + 0.45 : z + 0.3, rot: 0 }, at: { floor: s.floor, x, z: z + 0.3 }, path: [], goal: '', hideT: 0, moving: false };
   }
 
   const ROOM_DECOR = [
@@ -885,11 +952,55 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
   // ---------- Walking around the building ----------
   const ELEVATOR = { x: -10, z: -3.2 };
   const aisleZ = (f) => (f === 5 ? 3.6 : 3.0);
+  // Places on a department floor where someone with free time strolls to.
+  // rot: 0 faces the back wall, PI faces the windows, PI/2 faces the left wall.
+  const WANDER_SPOTS = [
+    { x: PANTRY_SPOTS[0][0], z: PANTRY_SPOTS[0][1], rot: Math.PI / 2, pantry: true },
+    { x: PANTRY_SPOTS[1][0], z: PANTRY_SPOTS[1][1], rot: Math.PI / 2, pantry: true },
+    { x: -7.5, z: 6.0, rot: Math.PI }, { x: -3.5, z: 6.0, rot: Math.PI }, { x: 0.5, z: 6.0, rot: Math.PI }, { x: -5.5, z: 4.8, rot: Math.PI },
+    { x: -10.4, z: -0.2, rot: Math.PI / 2 }, // painting on the left wall
+    { x: 2.6, z: -5.4, rot: 0 }, // painting on the back wall
+    { x: -3.2, z: 2.6, rot: -Math.PI / 2, chat: true }, // between the two desks, chatting
+  ];
+  // Per-person stroll state: which spot they are heading to and how long they linger there.
+  const strolls = {};
+  function stroll(id) { return strolls[id] || (strolls[id] = { spot: -1, linger: 0, breakIn: 25 + Math.random() * 50, onBreak: false }); }
+  function pickSpot(id) {
+    const s = staff(id), st = stroll(id);
+    const taken = new Set(STAFF.filter(o => o.floor === s.floor && o.id !== id).map(o => stroll(o.id).spot));
+    const free = WANDER_SPOTS.map((_, k) => k).filter(k => k !== st.spot && !taken.has(k));
+    // the pantry is the favourite hangout
+    const weighted = free.flatMap(k => (WANDER_SPOTS[k].pantry ? [k, k] : [k]));
+    st.spot = weighted[Math.floor(Math.random() * weighted.length)];
+    st.linger = WANDER_SPOTS[st.spot].pantry ? 7 + Math.random() * 8 : 4 + Math.random() * 6;
+  }
   function spotFor(id, act) {
-    const p = people[id], s = staff(id);
-    if (act === 'asking' || act === 'reporting') { const [x, z] = REPORT_SLOTS[STAFF.indexOf(s)]; return { floor: 5, x, z, rot: 0, key: 'report' }; }
-    if (act === 'idle') { const k = STAFF.filter(o => o.floor === s.floor).indexOf(s); const [x, z] = PANTRY_SPOTS[k % PANTRY_SPOTS.length]; return { floor: s.floor, x, z, rot: Math.PI / 2, key: 'pantry' }; }
+    const p = people[id], s = staff(id), st = stroll(id);
+    if (act === 'asking' || act === 'reporting') { const [x, z] = REPORT_SLOTS[STAFF.indexOf(s)]; return { floor: 5, x, z: id === XBOT_ID ? z + 0.6 : z, rot: 0, key: 'report' }; } // the robot stands behind his stool
+    const free = act === 'idle' || act === 'queued';
+    if (free || (act === 'working' && st.onBreak)) {
+      if (st.spot < 0) pickSpot(id);
+      const w = WANDER_SPOTS[st.spot];
+      return { floor: s.floor, x: w.x, z: w.z, rot: w.rot, key: 'stroll' };
+    }
     return { ...p.seat, rot: act === 'working' ? 0 : Math.PI, key: 'desk' };
+  }
+  /** After someone reaches where they were going: decide whether to stroll on, take a break, or go back to work. */
+  function tickStroll(id, act, arrived, dt) {
+    const st = stroll(id);
+    if (reduce) { st.onBreak = false; return; }
+    if (act === 'idle' || act === 'queued') {
+      st.onBreak = false;
+      if (arrived) { st.linger -= dt; if (st.linger <= 0) pickSpot(id); }
+    } else if (act === 'working') {
+      if (st.onBreak) {
+        if (arrived) { st.linger -= dt; if (st.linger <= 0) { st.onBreak = false; st.spot = -1; st.breakIn = 40 + Math.random() * 60; } }
+      } else if (arrived) {
+        st.breakIn -= dt;
+        // now and then a working employee gets up for a drink and comes straight back
+        if (st.breakIn <= 0) { st.onBreak = true; st.spot = Math.random() < 0.5 ? 0 : 1; st.linger = 3 + Math.random() * 3; }
+      }
+    } else { st.onBreak = false; st.spot = -1; }
   }
   function planPath(from, to) {
     const path = [];
@@ -915,7 +1026,7 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
     const w = p.path[0];
     if (!w) return false;
     if (w.ride) { moveTo(p, w.floor); p.at.x = w.x; p.at.z = w.z; p.path.shift(); p.hideT = reduce ? 0 : 0.9; p.body.visible = false; return true; }
-    const dx = w.x - p.at.x, dz = w.z - p.at.z, dist = Math.hypot(dx, dz), sp = 3.4 * dt;
+    const dx = w.x - p.at.x, dz = w.z - p.at.z, dist = Math.hypot(dx, dz), sp = (p.stroll ? 2.2 : 3.4) * dt;
     if (dist > 0.001) p.body.rotation.y = Math.atan2(-dx, -dz);
     if (dist <= sp) { p.at.x = w.x; p.at.z = w.z; p.path.shift(); } else { p.at.x += dx / dist * sp; p.at.z += dz / dist * sp; }
     return true;
@@ -1056,10 +1167,12 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
         if (!p.goal) { moveTo(p, goal.floor); p.at.x = goal.x; p.at.z = goal.z; p.path = []; p.body.rotation.y = goal.rot; }
         else p.path = planPath(p.at, goal);
         p.goal = goalKey;
+        p.stroll = goal.key === 'stroll' && act !== 'working';
       }
       const walking = stepWalk(p, dt);
       const arrived = !walking && p.path.length === 0;
-      const working = arrived && act === 'working';
+      tickStroll(s.id, act, arrived, dt);
+      const working = arrived && act === 'working' && goal.key === 'desk';
       const happy = act === 'reporting' && arrived;
       p.body.position.x = p.at.x; p.body.position.z = p.at.z;
       p.ring.position.x = p.at.x; p.ring.position.z = p.at.z;
@@ -1073,14 +1186,15 @@ const PANTRY_SPOTS = [[-10.3, 3.6], [-10.3, 5.0]];
         let r = goal.rot - p.body.rotation.y; r = Math.atan2(Math.sin(r), Math.cos(r));
         p.body.rotation.y += r * Math.min(1, dt * 4);
         p.head.rotation.x = working && !reduce ? Math.sin(t * 3 + p.phase) * 0.08 + 0.12 : (act === 'stuck' ? 0.35 : 0);
-        p.head.rotation.y = act === 'idle' && !reduce ? Math.sin(t * 0.6 + p.phase) * 0.35 : 0;
+        p.head.rotation.y = goal.key === 'stroll' && !reduce ? Math.sin(t * 0.6 + p.phase) * 0.35 : 0;
         p.arms.forEach((a, k) => {
           const target = working ? 1.15 + (reduce ? 0 : Math.sin(t * 14 + k * 2 + p.phase) * 0.1)
-            : happy ? 2.6 : act === 'asking' && k === 1 ? 2.2 : act === 'idle' && k === 1 ? 1.4 : 0.12;
+            : happy ? 2.6 : act === 'asking' && k === 1 ? 2.2 : goal.key === 'stroll' && k === 1 && (act === 'working' || WANDER_SPOTS[stroll(s.id).spot]?.pantry) ? 1.4 : 0.12;
           a.rotation.x += (target - a.rotation.x) * Math.min(1, dt * 10);
         });
       }
-      updateFace(p.face, dt, happy || (act === 'idle' && arrived && Math.sin(t * 0.4 + p.phase) > 0.85));
+      if (p.bot) { p.body.position.y = 0.68; stepXbot(p.bot, dt, { walking, stroll: p.stroll, stuck: arrived && act === 'stuck', happy }); }
+      updateFace(p.face, dt, happy || (goal.key === 'stroll' && arrived && Math.sin(t * 0.4 + p.phase) > 0.85));
       const markOn = act === 'asking' || act === 'stuck';
       p.mark.visible = markOn && p.body.visible;
       if (markOn) { p.mark.material.map = p.mark.userData.tex[act]; p.mark.position.y = 1.55 + (reduce ? 0 : Math.sin(t * 3) * 0.05); }
